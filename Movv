@@ -1,0 +1,264 @@
+-- Delta Script: GOMVR0 Menu
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+   Name = "GOMVR0",
+   LoadingTitle = "GOMVR0 HUB",
+   LoadingSubtitle = "by Delta Script Generator",
+   ConfigurationSaving = { Enabled = false },
+   KeySystem = false
+})
+
+-- Services & Variables
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+
+local Flying = false
+local FlySpeed = 50
+local FlyBodyVel, FlyBodyGyro
+local WalkSpeed = 16
+local Noclip = false
+local AutoAttack = false
+local AttackReach = 10
+local DamageMultiplier = 1
+local FlingEnabled = false
+
+-- Tab Creation
+local MainTab = Window:CreateTab("หลัก/การเคลื่อนที่", 4483362458)
+local VisualTab = Window:CreateTab("มองเห็น (ESP)", 4483362458)
+local CombatTab = Window:CreateTab("ต่อสู้/โจมตี", 4483362458)
+local UtilityTab = Window:CreateTab("เครื่องมือ/วาป", 4483362458)
+
+--- 1. ระบบบินคุมเอง (Fly) ---
+MainTab:CreateToggle({
+   Name = "1. เปิด/ปิด บิน (ควบคุมเอง)",
+   CurrentValue = false,
+   Callback = function(Value)
+      Flying = Value
+      local char = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+      local root = char:FindFirstChild("HumanoidRootPart")
+      
+      if Flying and root then
+         FlyBodyVel = Instance.new("BodyVelocity")
+         FlyBodyGyro = Instance.new("BodyGyro")
+         
+         FlyBodyVel.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+         FlyBodyVel.Velocity = Vector3.new(0, 0, 0)
+         FlyBodyVel.Parent = root
+         
+         FlyBodyGyro.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
+         FlyBodyGyro.CFrame = root.CFrame
+         FlyBodyGyro.Parent = root
+         
+         task.spawn(function()
+            while Flying do
+               RunService.RenderStepped:Wait()
+               local cam = workspace.CurrentCamera
+               local moveDir = Vector3.new()
+               
+               if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir = moveDir + cam.CFrame.LookVector end
+               if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir = moveDir - cam.CFrame.LookVector end
+               if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir = moveDir - cam.CFrame.RightVector end
+               if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir = moveDir + cam.CFrame.RightVector end
+               if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDir = moveDir + Vector3.new(0, 1, 0) end
+               if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then moveDir = moveDir - Vector3.new(0, 1, 0) end
+               
+               FlyBodyVel.Velocity = moveDir * FlySpeed
+               FlyBodyGyro.CFrame = cam.CFrame
+            end
+            if FlyBodyVel then FlyBodyVel:Destroy() end
+            if FlyBodyGyro then FlyBodyGyro:Destroy() end
+         end)
+      end
+   end,
+})
+
+MainTab:CreateSlider({
+   Name = "ปรับความเร็วการบิน",
+   Range = {10, 500},
+   Increment = 5,
+   CurrentValue = 50,
+   Callback = function(Value)
+      FlySpeed = Value
+   end,
+})
+
+--- 2. วิ่งเร็ว ---
+MainTab:CreateSlider({
+   Name = "2. ปรับความเร็ววิ่ง (WalkSpeed)",
+   Range = {16, 500},
+   Increment = 5,
+   CurrentValue = 16,
+   Callback = function(Value)
+      WalkSpeed = Value
+      if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+         LocalPlayer.Character.Humanoid.WalkSpeed = WalkSpeed
+      end
+   end,
+})
+
+--- 3. เดินทะลุทุกอย่าง (Noclip) ---
+MainTab:CreateToggle({
+   Name = "3. เปิด/ปิด เดินทะลุ (Noclip)",
+   CurrentValue = false,
+   Callback = function(Value)
+      Noclip = Value
+   end,
+})
+
+RunService.Stepped:Connect(function()
+   if Noclip and LocalPlayer.Character then
+      for _, part in pairs(LocalPlayer.Character:GetDescendants()) do
+         if part:IsA("BasePart") then
+            part.CanCollide = false
+         end
+      end
+   end
+   if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+      LocalPlayer.Character.Humanoid.WalkSpeed = WalkSpeed
+   end
+end)
+
+--- เดินชนกระเด็น (Fling Physical Force) ---
+MainTab:CreateToggle({
+   Name = "เดินชนกระเด็นจริง (Physical Fling)",
+   CurrentValue = false,
+   Callback = function(Value)
+      FlingEnabled = Value
+      task.spawn(function()
+         while FlingEnabled do
+            RunService.RenderStepped:Wait()
+            local char = LocalPlayer.Character
+            if char and char:FindFirstChild("HumanoidRootPart") then
+               local hrp = char.HumanoidRootPart
+               local vel = hrp.Velocity
+               hrp.Velocity = Vector3.new(20000, 20000, 20000)
+               RunService.RenderStepped:Wait()
+               hrp.Velocity = vel
+            end
+         end
+      end)
+   end,
+})
+
+--- 4. มองทะลุผู้เล่น & มองบอท (ESP) ---
+local function CreateESP(obj, color, nameText)
+   if obj:FindFirstChild("GOMVR0_ESP") then return end
+   local highlight = Instance.new("Highlight")
+   highlight.Name = "GOMVR0_ESP"
+   highlight.FillColor = color
+   highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+   highlight.FillTransparency = 0.5
+   highlight.Parent = obj
+end
+
+VisualTab:CreateButton({
+   Name = "4. เปิดมองทะลุผู้เล่น (Player ESP)",
+   Callback = function()
+      for _, p in pairs(Players:GetPlayers()) do
+         if p ~= LocalPlayer and p.Character then
+            CreateESP(p.Character, Color3.fromRGB(0, 255, 0), p.Name)
+         end
+      end
+   end,
+})
+
+VisualTab:CreateButton({
+   Name = "เปิดมองบอท/NPC (Bot ESP)",
+   Callback = function()
+      for _, obj in pairs(workspace:GetDescendants()) do
+         if obj:IsA("Model") and obj:FindFirstChild("Humanoid") and not Players:GetPlayerFromCharacter(obj) then
+            CreateESP(obj, Color3.fromRGB(255, 0, 0), obj.Name)
+         end
+      end
+   end,
+})
+
+--- 5 & 6. ตีไกล/ตีเอง & ขยายระยะตีได้ถึง 500 ---
+CombatTab:CreateToggle({
+   Name = "5. เปิด/ปิด ตีเอง (Auto Attack)",
+   CurrentValue = false,
+   Callback = function(Value)
+      AutoAttack = Value
+      task.spawn(function()
+         while AutoAttack do
+            task.wait(0.1)
+            local char = LocalPlayer.Character
+            if char then
+               local tool = char:FindFirstChildOfClass("Tool")
+               if tool then
+                  tool:Activate()
+               end
+            end
+         end
+      end)
+   end,
+})
+
+CombatTab:CreateSlider({
+   Name = "6. ขยายระยะตี/ระยะดาเมจ (สูงสุด 500)",
+   Range = {10, 500},
+   Increment = 10,
+   CurrentValue = 10,
+   Callback = function(Value)
+      AttackReach = Value
+      local char = LocalPlayer.Character
+      if char then
+         local tool = char:FindFirstChildOfClass("Tool")
+         if tool and tool:FindFirstChild("Handle") then
+            tool.Handle.Size = Vector3.new(AttackReach, AttackReach, AttackReach)
+            tool.Handle.Massless = true
+            tool.Handle.Transparency = 0.8
+         end
+      end
+   end,
+})
+
+--- Utility (วาปตามจุดคลิก, เสกของพื้นฐาน, หายตัวไม่บัค) ---
+UtilityTab:CreateButton({
+   Name = "วาปไปยังจุดที่คลิก (Click Teleport)",
+   Callback = function()
+      local mouse = LocalPlayer:GetMouse()
+      if mouse and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+         LocalPlayer.Character.HumanoidRootPart.CFrame = CFrame.new(mouse.Hit.Position + Vector3.new(0, 3, 0))
+      end
+   end,
+})
+
+UtilityTab:CreateButton({
+   Name = "หายตัวไร้ร่องรอย (Invisible - ไม่บัค)",
+   Callback = function()
+      local char = LocalPlayer.Character
+      if char then
+         for _, part in pairs(char:GetDescendants()) do
+            if part:IsA("BasePart") or part:IsA("Decal") then
+               part.Transparency = 1
+            end
+         end
+      end
+   end,
+})
+
+UtilityTab:CreateButton({
+   Name = "เสกของเบื้องต้น (Btools / Save Tools)",
+   Callback = function()
+      local backpack = LocalPlayer:FindFirstChild("Backpack")
+      if backpack then
+         local a = Instance.new("HopperBin", backpack)
+         local b = Instance.new("HopperBin", backpack)
+         local c = Instance.new("HopperBin", backpack)
+         a.BinType = Enum.BinType.Grab
+         b.BinType = Enum.BinType.Clone
+         c.BinType = Enum.BinType.Hammer
+      end
+   end,
+})
+
+Rayfield:Notify({
+   Title = "GOMVR0 Loaded",
+   Content = "สคริปต์โหลดเสร็จสิ้น!",
+   Duration = 3,
+   Image = 4483362458,
+})
